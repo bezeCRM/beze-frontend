@@ -39,10 +39,14 @@ export function createHttpClient(): AxiosInstance {
             const status = err.response?.status
             const url = original?.url
 
-            if (__DEV__ && status === 401) {
-                console.log('[API 401]', {
+            if (__DEV__) {
+                console.log('[API ERROR]', {
                     method: original?.method?.toUpperCase(),
                     url,
+                    status: status ?? null,
+                    code: err.code,
+                    message: err.message,
+                    timeout: original?.timeout,
                     hasToken: Boolean(original?.headers?.Authorization),
                 })
             }

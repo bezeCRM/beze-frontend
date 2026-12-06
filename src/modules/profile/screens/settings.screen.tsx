@@ -47,10 +47,13 @@ import { rescheduleOrderNotifications } from '@/modules/notifications/utils/resc
 import { useOrdersStore } from '@/modules/orders/store/orders.store'
 import { NotificationRow } from '../components/settings/notification-row'
 
+import type { ThemeMode } from '@/shared/theme/theme.store'
+
 export default function SettingsScreen() {
     const { bottom } = useSafeAreaInsets()
     const styles = useStyles()
-    const colors = useTheme().theme.colors
+    const { theme, themeMode, setThemeMode } = useTheme()
+    const colors = theme.colors
 
     const navigation = useNavigation<any>()
     const { show } = useToast()
@@ -277,6 +280,19 @@ export default function SettingsScreen() {
                                     <View style={styles.photoCoverer} />
                                 </View>
                             </Pressable>
+                        </SectionCard>
+
+                        <SectionCard title="Оформление">
+                            <NotificationRow<ThemeMode>
+                                label="Тема приложения"
+                                options={[
+                                    { value: 'system', label: 'Системная' },
+                                    { value: 'light', label: 'Светлая' },
+                                    { value: 'dark', label: 'Тёмная' },
+                                ]}
+                                value={themeMode}
+                                onChange={setThemeMode}
+                            />
                         </SectionCard>
 
                         {/* ── Уведомления ── */}

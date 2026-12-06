@@ -20,3 +20,7 @@ export function formatCompactMoney(value: number) {
 function trimZeros(s: string) {
     return s.replace(/\.0$/, '')
 }
+
+export function formatMoney(value: number): string {
+    return `${value.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ₽`
+}

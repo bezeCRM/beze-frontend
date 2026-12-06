@@ -39,6 +39,7 @@ export default function RootNavigation() {
 
     return (
         <Tab.Navigator
+            initialRouteName="Orders"
             screenOptions={{ headerShown: false }}
             tabBar={props => <DevBottomBar {...props} />}
         >

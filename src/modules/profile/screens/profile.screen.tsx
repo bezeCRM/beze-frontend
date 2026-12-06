@@ -26,7 +26,7 @@ import { ToastViewport, useToast } from '@/shared/components/toast/toast-provide
 import { TOAST_SCOPES } from '@/shared/components/toast/scopes'
 import { useProfileSettingsStore } from '../store/profile-settings.store'
 import { useAuth } from '@/modules/auth/hooks/useAuth'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { toApiError } from '@/api'
 import BaseModal from '@/modules/modal/base/base-modal'
 import ConfirmModal from '@/modules/modal/variants/confirm-modal'
@@ -82,10 +82,6 @@ export default function ProfileScreen() {
             show(apiErr.message, 'error', { scope: TOAST_SCOPES.Profile })
         }
     }, [hasHydrated, fetchSettings, show])
-
-    useEffect(() => {
-        void refreshSettings()
-    }, [refreshSettings])
 
     useFocusEffect(
         useCallback(() => {

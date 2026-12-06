@@ -1,7 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { AppState } from 'react-native'
 import { usePlannerStore, addMonthsToDateKey, monthEndKey } from '../store/planner.store'
 import { pad2 } from '../utils/planner-date'
 import { usePlannerItems } from './usePlannerItems'
+import { usePlannerCompletions } from './usePlannerCompletions'
 import { uniqueDateSets } from '../utils/planner-tasks'
 
 function todayKey() {
@@ -10,7 +12,24 @@ function todayKey() {
 }
 
 export function usePlannerScreen() {
-    const today = useMemo(() => todayKey(), [])
+    const [today, setToday] = useState(todayKey)
+
+    useEffect(() => {
+        const updateToday = () => setToday(todayKey())
+
+        const subscription = AppState.addEventListener('change', state => {
+            if (state === 'active') {
+                updateToday()
+            }
+        })
+
+        const interval = setInterval(updateToday, 30000)
+
+        return () => {
+            subscription.remove()
+            clearInterval(interval)
+        }
+    }, [])
 
     const showAllTasks = usePlannerStore(s => s.showAllTasks)
     const selectedDate = usePlannerStore(s => s.selectedDate)
@@ -28,14 +47,15 @@ export function usePlannerScreen() {
     const pastExpanded = usePlannerStore(s => s.pastExpanded)
     const setSectionExpanded = usePlannerStore(s => s.setSectionExpanded)
 
-    const toggleCompleted = usePlannerStore(s => s.toggleCompleted)
+    const { completedById, toggleCompleted } = usePlannerCompletions()
     const addTask = usePlannerStore(s => s.addTask)
     const removeTask = usePlannerStore(s => s.removeTask)
     const cleanupArchive = usePlannerStore(s => s.cleanupArchive)
     const fetchTasksInRange = usePlannerStore(s => s.fetchTasksInRange)
     const isFetching = usePlannerStore(s => s.isFetching)
+    const hasHydrated = usePlannerStore(s => s.hasHydrated)
 
-    const { upcoming, past, items } = usePlannerItems(today)
+    const { upcoming, past, items } = usePlannerItems(today, completedById)
 
     const tasksForSelectedDate = useMemo(
         () => items.filter(t => t.date === selectedDate),
@@ -43,16 +63,20 @@ export function usePlannerScreen() {
     )
 
     useEffect(() => {
+        if (!hasHydrated) return
         cleanupArchive(today)
-    }, [cleanupArchive, today])
+    }, [cleanupArchive, today, hasHydrated])
 
+    const monthStart = `${selectedDate.slice(0, 7)}-01`
     useEffect(() => {
-        const monthStart = `${selectedDate.slice(0, 7)}-01`
+        if (!hasHydrated) return
         const from = addMonthsToDateKey(monthStart, -6)
         const to = monthEndKey(addMonthsToDateKey(monthStart, 6))
 
-        void fetchTasksInRange({ from, to })
-    }, [fetchTasksInRange, selectedDate])
+        void fetchTasksInRange({ from, to }).catch(error => {
+            console.warn('[PLANNER SYNC ERROR]', error)
+        })
+    }, [fetchTasksInRange, monthStart, hasHydrated])
 
     const marks = useMemo(() => uniqueDateSets(items as any, today), [items, today])
 
