@@ -1,4 +1,7 @@
-import { Platform } from 'react-native'
+import AsyncStorage from '@react-native-async-storage/async-storage'
+import Constants from 'expo-constants'
+import { Alert, Linking, Platform } from 'react-native'
+import { refreshNotifications } from '../store/notification-runtime.store'
 
 type PermissionResult = { allowed: boolean; message: string }
 
@@ -89,4 +92,93 @@ export async function scheduleTestNotification(): Promise<void> {
             channelId: 'orders',
         },
     })
+}
+
+const PERMISSION_PROMPT_KEY = 'notifications.permission_prompt.v1'
+
+let requestingPermissions = false
+let startupChecked = false
+
+export async function requestNotificationAccess(): Promise<void> {
+    if (requestingPermissions) return
+
+    requestingPermissions = true
+
+    try {
+        const result = await setupNotifications(true)
+
+        if (result.allowed) return
+
+        const Notifications = await import('expo-notifications')
+        const permission = await Notifications.getPermissionsAsync()
+
+        const channel =
+            Platform.OS === 'android'
+                ? await Notifications.getNotificationChannelAsync('orders')
+                : null
+
+        const needsSettings =
+            (!permission.granted && !permission.canAskAgain) ||
+            channel?.importance === Notifications.AndroidImportance.NONE
+
+        if (needsSettings) {
+            Alert.alert('Разрешения не выданы', result.message, [
+                { text: 'Позже', style: 'cancel' },
+                {
+                    text: 'Открыть настройки',
+                    onPress: () => {
+                        void Linking.openSettings().catch(console.warn)
+                    },
+                },
+            ])
+        } else {
+            Alert.alert('Напоминания', result.message)
+        }
+    } catch (error) {
+        console.warn('[notifications] permission error', error)
+        Alert.alert('Ошибка', 'Не удалось запросить разрешения на уведомления')
+    } finally {
+        requestingPermissions = false
+        refreshNotifications()
+    }
+}
+
+export async function promptNotificationPermissionsOnce(): Promise<void> {
+    if (Platform.OS !== 'android' && Platform.OS !== 'ios') return
+    if (Platform.OS === 'android' && Constants.expoGoConfig != null) return
+    if (startupChecked) return
+
+    startupChecked = true
+
+    try {
+        const result = await setupNotifications(false)
+
+        if (result.allowed) return
+
+        const prompted = await AsyncStorage.getItem(PERMISSION_PROMPT_KEY)
+
+        if (prompted) return
+
+        await AsyncStorage.setItem(PERMISSION_PROMPT_KEY, '1')
+
+        Alert.alert(
+            'Включите напоминания',
+            'Чтобы не пропустить приготовление и выдачу заказов, разрешите уведомления и точные напоминания.',
+            [
+                {
+                    text: 'Позже',
+                    style: 'cancel',
+                },
+                {
+                    text: 'Выдать разрешения',
+                    onPress: () => {
+                        void requestNotificationAccess()
+                    },
+                },
+            ],
+            { cancelable: false },
+        )
+    } catch (error) {
+        console.warn('[notifications] startup error', error)
+    }
 }

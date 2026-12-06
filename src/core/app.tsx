@@ -3,9 +3,9 @@ import * as SplashScreen from 'expo-splash-screen'
 import { useEffect } from 'react'
 import AppProviders from './providers/app-providers'
 import AppNavigation from './navigation/app-navigation'
-import { setupNotifications } from '@/modules/notifications/utils/setup-notifications'
+import { promptNotificationPermissionsOnce } from '@/modules/notifications/utils/setup-notifications'
 
-SplashScreen.preventAutoHideAsync()
+void SplashScreen.preventAutoHideAsync().catch(console.warn)
 
 export default function App() {
     const [fontsLoaded] = useFonts({
@@ -15,13 +15,15 @@ export default function App() {
 
     useEffect(() => {
         if (fontsLoaded) {
-            SplashScreen.hideAsync()
+            void SplashScreen.hideAsync().catch(console.warn)
         }
     }, [fontsLoaded])
 
     useEffect(() => {
-        void setupNotifications()
-    }, [])
+        if (!fontsLoaded) return
+
+        void promptNotificationPermissionsOnce()
+    }, [fontsLoaded])
 
     if (!fontsLoaded) return null // пока шрифт не загрузился — просто пустой экран
 

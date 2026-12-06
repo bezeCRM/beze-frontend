@@ -5,6 +5,7 @@ import OrdersListScreen from '@/modules/orders/screens/orders-list.screen'
 import ProductsListScreen from '@/modules/products/screens/products-list.screen'
 import PlannerScreen from '@/modules/planner/screens/planner.screen'
 import ProfileScreen from '@/modules/profile/screens/profile.screen'
+import { useOrderNotifications } from '@/modules/notifications/hooks/useOrderNotifications'
 
 import { useEffect } from 'react'
 import { AppState } from 'react-native'
@@ -21,6 +22,8 @@ export type RootTabParamList = {
 const Tab = createBottomTabNavigator<RootTabParamList>()
 
 export default function RootNavigation() {
+    useOrderNotifications()
+
     const hasHydrated = useOrdersStore(s => s.hasHydrated)
 
     useEffect(() => {

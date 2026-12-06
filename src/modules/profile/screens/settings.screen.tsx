@@ -20,6 +20,7 @@ import { createThemedStyles } from '@/shared/theme/create-themed-styles'
 import { useTheme } from '@/shared/theme/useTheme'
 
 import { uploadProfilePhoto } from '@/modules/profile/api/profile.api'
+import { requestNotificationAccess } from '@/modules/notifications/utils/setup-notifications'
 
 import {
     InternalHeaderTitle,
@@ -330,6 +331,24 @@ export default function SettingsScreen() {
                                     value={notifSettings.pickupReminder}
                                     onChange={v => handleNotifChange('pickupReminder', v)}
                                 />
+
+                                <Pressable
+                                    onPress={() => void requestNotificationAccess()}
+                                    style={{
+                                        paddingVertical: 12,
+                                        alignItems: 'center',
+                                    }}
+                                >
+                                    <Text
+                                        style={{
+                                            fontFamily: 'Epilogue-SemiBold',
+                                            fontSize: 14,
+                                            color: colors.brand,
+                                        }}
+                                    >
+                                        Проверить разрешения
+                                    </Text>
+                                </Pressable>
                             </View>
                         </SectionCard>
 
