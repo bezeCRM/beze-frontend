@@ -22,7 +22,9 @@
             "expo-secure-store",
             "@react-native-community/datetimepicker",
             "expo-image",
-            "expo-status-bar"
+            "expo-status-bar",
+            "expo-status-bar",
+            "expo-notifications"
         ],
         "platforms": ["ios", "android"],
         "ios": {
@@ -34,6 +36,10 @@
         "android": {
             "package": "com.bezefrontend.crm",
             "versionCode": 1,
+            "permissions": [
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.SCHEDULE_EXACT_ALARM"
+            ],
             "adaptiveIcon": {
                 "foregroundImage": "./src/assets/icons/adaptive-icon-foreground.png",
                 "backgroundColor": "#FF8EB1"
