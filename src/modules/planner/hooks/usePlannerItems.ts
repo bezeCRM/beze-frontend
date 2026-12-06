@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import type { PlannerListItem, PlannerTask, Order } from '@/shared/types/types'
 import { usePlannerStore } from '../store/planner.store'
 import { splitUpcomingPast, sortPast, sortUpcoming } from '../utils/planner-tasks'
@@ -38,18 +38,17 @@ function mapManualTasks(tasks: PlannerTask[]): PlannerListItem[] {
 }
 
 export type PlannerUiItem = PlannerListItem & { completed: boolean }
-
 type Result = {
     items: PlannerUiItem[]
     upcoming: PlannerUiItem[]
     past: PlannerUiItem[]
 }
 
-export function usePlannerItems(today: string): Result {
+export function usePlannerItems(
+    today: string,
+    completedById: Record<string, true>,
+): Result {
     const tasks = usePlannerStore(s => s.tasks)
-    const completedById = usePlannerStore(s => s.completedById)
-    const pruneCompletedIds = usePlannerStore(s => s.pruneCompletedIds)
-
     const ordersFromStore = useOrdersStore(
         s => (s.orders as Order[] | undefined) ?? EMPTY_ORDERS,
     )
@@ -59,12 +58,6 @@ export function usePlannerItems(today: string): Result {
         const orderItems = mapOrdersToPlannerItems(ordersFromStore)
         return [...manual, ...orderItems]
     }, [tasks, ordersFromStore])
-
-    const validIds = useMemo(() => items.map(i => i.id), [items])
-
-    useEffect(() => {
-        pruneCompletedIds(validIds)
-    }, [pruneCompletedIds, validIds])
 
     const decorated = useMemo<PlannerUiItem[]>(
         () =>

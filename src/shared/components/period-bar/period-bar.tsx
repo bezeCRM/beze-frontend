@@ -12,6 +12,7 @@ type Props = {
     onNext: () => void
     unit?: 'month' | 'year'
     arrowsDisabled?: boolean
+    compact?: boolean
 }
 
 export default function PeriodBar({
@@ -22,24 +23,25 @@ export default function PeriodBar({
     onNext,
     unit = 'month',
     arrowsDisabled = false,
+    compact = false,
 }: Props) {
     const styles = useStyles()
     const colors = useTheme().theme.colors
     const label = unit === 'month' ? 'месяц' : 'год'
 
     return (
-        <View style={styles.bar}>
+        <View style={[styles.bar, compact && styles.barCompact]}>
             <Pressable
                 onPress={onPrev}
                 disabled={arrowsDisabled}
-                style={styles.arrow}
+                style={[styles.arrow, compact && styles.arrowCompact]}
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel={`Предыдущий ${label}`}
             >
                 <Icon name="arrow-icon" color={colors.text} height={14} />
             </Pressable>
-            <View style={styles.center}>
+            <View style={[styles.center, compact && styles.centerCompact]}>
                 <NativeDateTimeField
                     mode="date"
                     value={value}
@@ -55,7 +57,7 @@ export default function PeriodBar({
             <Pressable
                 onPress={onNext}
                 disabled={arrowsDisabled}
-                style={styles.arrow}
+                style={[styles.arrow, compact && styles.arrowCompact]}
                 hitSlop={6}
                 accessibilityRole="button"
                 accessibilityLabel={`Следующий ${label}`}
@@ -79,6 +81,9 @@ const useStyles = createThemedStyles(theme =>
             paddingHorizontal: 20,
             height: 40,
         },
+        barCompact: {
+            paddingHorizontal: 8,
+        },
         arrow: {
             width: 30,
             height: 38,
@@ -86,7 +91,9 @@ const useStyles = createThemedStyles(theme =>
             justifyContent: 'center',
             borderRadius: 12,
         },
+        arrowCompact: { width: 26 },
         center: { flex: 1, marginHorizontal: 8 },
+        centerCompact: { marginHorizontal: 2, minWidth: 0 },
         field: { height: 38 },
         text: {
             fontFamily: 'Epilogue-Regular',

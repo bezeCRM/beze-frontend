@@ -11,7 +11,6 @@ import {
 } from '@/modules/planner/api/planner.api'
 
 type SectionKey = 'upcoming' | 'past'
-
 type PlannerTaskUpsertInput = {
     title: string
     date: string
@@ -19,7 +18,6 @@ type PlannerTaskUpsertInput = {
 }
 
 type PlannerTaskPatch = Partial<PlannerTaskUpsertInput>
-
 type State = {
     showAllTasks: boolean
     selectedDate: string
@@ -29,6 +27,7 @@ type State = {
     pastExpanded: boolean
 
     tasks: PlannerTask[]
+    // kept for one-time import into the account-scoped server state
     completedById: Record<string, true>
 
     hasHydrated: boolean
@@ -50,11 +49,9 @@ type State = {
 
     addTask: (payload: PlannerTaskUpsertInput) => Promise<string>
     updateTask: (taskId: string, patch: PlannerTaskPatch) => Promise<void>
-    toggleCompleted: (taskId: string) => void
     removeTask: (taskId: string) => Promise<void>
 
     cleanupArchive: (today: string) => void
-    pruneCompletedIds: (validIds: string[]) => void
 
     getById: (taskId: string) => PlannerTask | undefined
     clear: () => void
@@ -132,6 +129,8 @@ function dedupeTasks(items: PlannerTask[]): PlannerTask[] {
     return Array.from(map.values())
 }
 
+let fetchSequence = 0
+
 export const usePlannerStore = create<State>()(
     persist(
         (set, get) => ({
@@ -195,25 +194,14 @@ export const usePlannerStore = create<State>()(
             setTasks: items => set({ tasks: dedupeTasks(items) }),
 
             fetchTasksInRange: async ({ from, to }) => {
+                const request = ++fetchSequence
                 set({ isFetching: true })
                 try {
                     const items = await getPlannerTasks({ from, to })
-                    set(state => {
-                        const nextTasks = dedupeTasks(items)
-                        const validIds = new Set(nextTasks.map(t => t.id))
-                        const nextCompleted: Record<string, true> = {}
-
-                        for (const taskId of Object.keys(state.completedById)) {
-                            if (validIds.has(taskId)) nextCompleted[taskId] = true
-                        }
-
-                        return {
-                            tasks: nextTasks,
-                            completedById: nextCompleted,
-                            isFetching: false,
-                        }
-                    })
+                    if (request !== fetchSequence) return
+                    set({ tasks: dedupeTasks(items), isFetching: false })
                 } catch (e) {
+                    if (request !== fetchSequence) return
                     set({ isFetching: false })
                     throw e
                 }
@@ -242,18 +230,6 @@ export const usePlannerStore = create<State>()(
                 }))
             },
 
-            toggleCompleted: taskId => {
-                set(state => {
-                    const has = !!state.completedById[taskId]
-                    const next = { ...state.completedById }
-
-                    if (has) delete next[taskId]
-                    else next[taskId] = true
-
-                    return { completedById: next }
-                })
-            },
-
             removeTask: async taskId => {
                 await deletePlannerTaskApi(taskId)
 
@@ -273,43 +249,13 @@ export const usePlannerStore = create<State>()(
             cleanupArchive: today => {
                 const threshold = monthsAgoKey(today, 6)
 
-                set(state => {
-                    const nextTasks = state.tasks.filter(t => {
-                        const isPast = t.date < today
-                        if (!isPast) return true
-                        return t.date >= threshold
-                    })
-
-                    const validIds = new Set(nextTasks.map(t => t.id))
-                    const nextCompleted: Record<string, true> = {}
-
-                    for (const taskId of Object.keys(state.completedById)) {
-                        if (validIds.has(taskId)) nextCompleted[taskId] = true
-                    }
-
-                    return {
-                        tasks: nextTasks,
-                        completedById: nextCompleted,
-                    }
-                })
-            },
-
-            pruneCompletedIds: validIds => {
-                set(state => {
-                    const setValid = new Set(validIds)
-                    const next: Record<string, true> = {}
-
-                    for (const k of Object.keys(state.completedById)) {
-                        if (setValid.has(k)) next[k] = true
-                    }
-
-                    return { completedById: next }
-                })
+                set(state => ({ tasks: state.tasks.filter(t => t.date >= threshold) }))
             },
 
             getById: taskId => get().tasks.find(t => t.id === taskId),
 
-            clear: () =>
+            clear: () => {
+                fetchSequence += 1
                 set({
                     showAllTasks: false,
                     selectedDate: todayKey(),
@@ -319,7 +265,8 @@ export const usePlannerStore = create<State>()(
                     tasks: [],
                     completedById: {},
                     isFetching: false,
-                }),
+                })
+            },
         }),
         {
             name: STORAGE_KEY,
@@ -337,9 +284,7 @@ export const usePlannerStore = create<State>()(
             }),
 
             onRehydrateStorage: () => (state, error) => {
-                if (error) {
-                    // тут можно добавить логгер
-                }
+                if (error) console.warn('[PLANNER CACHE ERROR]', error)
                 if (!state) return
 
                 const date = state.selectedDate || todayKey()

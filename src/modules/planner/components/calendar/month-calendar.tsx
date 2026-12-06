@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View, Animated } from 'react-native'
+import { Pressable, StyleSheet, Text, View, Animated } from 'react-native'
 import { createThemedStyles } from '@/shared/theme/create-themed-styles'
 import { formatMonthTitle, monthStartKey } from '../../utils/planner-date'
 import DayCell from './day-cell'
@@ -58,26 +58,49 @@ export default function MonthCalendar({
     const weeks = useMemo(() => chunk7(cells), [cells])
     const nextWeeks = useMemo(() => (nextCells ? chunk7(nextCells) : null), [nextCells])
     const monthTitle = formatMonthTitle(titleMonth)
+    const todayActive = selectedDate === today && monthKey === monthStartKey(today)
     const handlePressDay = useCallback((dateKey: string) => onSelect(dateKey), [onSelect])
 
     return (
         <View style={styles.wrap}>
-            <PeriodBar
-                value={selectedDate}
-                title={monthTitle}
-                onChange={onSelect}
-                arrowsDisabled={isAnimating}
-                onPrev={() => {
-                    if (isAnimating) return
-                    setNextDirection('prev')
-                    onPrevMonth()
-                }}
-                onNext={() => {
-                    if (isAnimating) return
-                    setNextDirection('next')
-                    onNextMonth()
-                }}
-            />
+            <View style={styles.navigationRow}>
+                <View style={styles.periodBarWrap}>
+                    <PeriodBar
+                        value={selectedDate}
+                        title={monthTitle}
+                        onChange={onSelect}
+                        arrowsDisabled={isAnimating}
+                        compact
+                        onPrev={() => {
+                            if (isAnimating) return
+                            setNextDirection('prev')
+                            onPrevMonth()
+                        }}
+                        onNext={() => {
+                            if (isAnimating) return
+                            setNextDirection('next')
+                            onNextMonth()
+                        }}
+                    />
+                </View>
+                <Pressable
+                    style={[styles.todayButton, todayActive && styles.todayButtonActive]}
+                    onPress={() => {
+                        if (isAnimating || todayActive) return
+                        onSelect(today)
+                    }}
+                    disabled={isAnimating}
+                    accessibilityRole="button"
+                    accessibilityLabel="Перейти к сегодняшнему дню"
+                    accessibilityState={{ selected: todayActive, disabled: isAnimating }}
+                >
+                    <Text
+                        style={[styles.todayText, todayActive && styles.todayTextActive]}
+                    >
+                        Сегодня
+                    </Text>
+                </Pressable>
+            </View>
             <View style={styles.weekdays}>
                 {['пн', 'вт', 'ср', 'чт', 'пт', 'сб', 'вс'].map((w, idx) => (
                     <Text
@@ -138,6 +161,36 @@ export default function MonthCalendar({
 const useStyles = createThemedStyles(theme =>
     StyleSheet.create({
         wrap: {},
+        navigationRow: {
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 8,
+        },
+        periodBarWrap: {
+            flex: 1,
+            minWidth: 0,
+        },
+        todayButton: {
+            height: 40,
+            paddingHorizontal: 12,
+            borderRadius: 15,
+            borderWidth: 1,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surface,
+            alignItems: 'center',
+            justifyContent: 'center',
+        },
+        todayButtonActive: {
+            borderColor: theme.colors.brand,
+        },
+        todayText: {
+            fontFamily: 'Epilogue-Regular',
+            fontSize: 14,
+            color: theme.colors.textMuted,
+        },
+        todayTextActive: {
+            color: theme.colors.brand,
+        },
         weekdays: { flexDirection: 'row', marginTop: 22, paddingBottom: 18 },
         weekday: {
             width: '14.2857143%',
