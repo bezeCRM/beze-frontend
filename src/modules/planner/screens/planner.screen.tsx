@@ -35,6 +35,7 @@ import { ToastViewport, useToast } from '@/shared/components/toast/toast-provide
 import { Nav } from '@/core/navigation/types'
 import { TOAST_SCOPES } from '@/shared/components/toast/scopes'
 import { toApiError } from '@/api/http/errors'
+import { useOrdersSync } from '@/modules/orders/hooks/useOrdersSync'
 
 LogBox.ignoreLogs(['VirtualizedLists should never be nested inside plain ScrollViews'])
 
@@ -73,6 +74,13 @@ export default function PlannerScreen() {
         openAllTasksFocusNearby,
         isFetching,
     } = usePlannerScreen()
+
+    const {
+        error: ordersError,
+        lastSyncedAt: ordersLastSyncedAt,
+        isSyncing: ordersIsSyncing,
+        refetch: refetchOrders,
+    } = useOrdersSync()
 
     const selectedTitle = useMemo(
         () => formatSelectedDayTitle(selectedDate, today),
@@ -156,6 +164,23 @@ export default function PlannerScreen() {
                     onTasksPress={() => setShowAllTasks(true)}
                     onPlannerPress={() => setShowAllTasks(false)}
                 />
+
+                {(ordersError || ordersLastSyncedAt === null) && (
+                    <View style={{ paddingVertical: 8 }}>
+                        <Text style={styles.fetchingText}>
+                            {ordersIsSyncing
+                                ? 'Обновляем заказы...'
+                                : 'Список заказов может быть неактуальным'}
+                        </Text>
+
+                        {!ordersIsSyncing && (
+                            <Button
+                                title="Обновить заказы"
+                                onPress={() => void refetchOrders()}
+                            />
+                        )}
+                    </View>
+                )}
 
                 {!showAllTasks ? (
                     <ScrollView

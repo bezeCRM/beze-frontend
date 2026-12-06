@@ -8,7 +8,7 @@ import OrdersFilters, { OrdersFilterId } from '../components/list/orders-filters
 import OrdersHeader from '../components/list/orders-header'
 import OrdersList from '../components/list/orders-list'
 import { useOrdersSearch } from '../hooks/useOrdersSearch'
-import { View, ActivityIndicator, StyleSheet } from 'react-native'
+import { View, ActivityIndicator, StyleSheet, Text } from 'react-native'
 import {
     applySort,
     makeDateComparator,
@@ -81,14 +81,13 @@ export default function OrdersListScreen() {
         [filteredByMode, sortId],
     )
 
-    const { hasHydrated, isSyncing, refetch, error, clearError } = useOrdersSync()
+    const { hasHydrated, isSyncing, refetch, error, lastSyncedAt } = useOrdersSync()
 
     useEffect(() => {
         if (error) {
             show('Ошибка соединения', 'error', { scope: TOAST_SCOPES.Orders })
-            clearError()
         }
-    }, [error, show, clearError])
+    }, [error, show])
 
     if (!hasHydrated) {
         return (
@@ -105,6 +104,14 @@ export default function OrdersListScreen() {
         <ScreenContainer>
             <MainHeader />
             <OrdersHeader />
+
+            {(error || lastSyncedAt === null) && (
+                <Text style={{ marginBottom: 12 }}>
+                    {isSyncing
+                        ? 'Обновляем заказы...'
+                        : 'Данные не подтверждены сервером. Обновите список заказов.'}
+                </Text>
+            )}
 
             <Search
                 value={query}
@@ -138,7 +145,11 @@ export default function OrdersListScreen() {
             <OrdersList
                 items={sortedResults}
                 emptyTitle={
-                    mode === 'archive' ? 'В архиве пока нет заказов' : 'Заказов пока нет'
+                    error || lastSyncedAt === null
+                        ? 'Нет подтверждённых данных о заказах'
+                        : mode === 'archive'
+                          ? 'В архиве пока нет заказов'
+                          : 'Заказов пока нет'
                 }
                 showCreateButton={mode !== 'archive'}
                 refreshing={isSyncing}

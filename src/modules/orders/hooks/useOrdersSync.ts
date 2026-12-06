@@ -1,52 +1,36 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { toApiError } from '@/api'
+import { useCallback } from 'react'
+import { useFocusEffect } from '@react-navigation/native'
 import { useOrdersStore } from '@/modules/orders/store/orders.store'
-import { syncOrders } from '@/modules/orders/sync/syncOrders'
+import { syncOrders, useOrdersSyncState } from '@/modules/orders/sync/syncOrders'
 
-type UseOrdersSyncResult = {
-    hasHydrated: boolean
-    isSyncing: boolean
-    error: string | null
-    refetch: () => Promise<void>
-    clearError: () => void
-}
-
-export function useOrdersSync(): UseOrdersSyncResult {
+export function useOrdersSync() {
     const hasHydrated = useOrdersStore(s => s.hasHydrated)
+    const isSyncing = useOrdersSyncState(s => s.isSyncing)
+    const error = useOrdersSyncState(s => s.error)
+    const lastSyncedAt = useOrdersSyncState(s => s.lastSyncedAt)
 
-    const [isSyncing, setIsSyncing] = useState(false)
-    const [error, setError] = useState<string | null>(null)
-
-    const didAutoSyncRef = useRef(false)
-
-    const runSync = useCallback(async () => {
-        if (isSyncing) return
-        setIsSyncing(true)
-        setError(null)
-        try {
-            const res = await syncOrders()
-            if (!res.ok) setError(res.error)
-        } catch (e) {
-            setError(toApiError(e).message)
-        } finally {
-            setIsSyncing(false)
-        }
-    }, [isSyncing])
-
-    useEffect(() => {
-        if (!hasHydrated) return
-        if (didAutoSyncRef.current) return
-        didAutoSyncRef.current = true
-        void runSync()
-    }, [hasHydrated, runSync])
+    useFocusEffect(
+        useCallback(() => {
+            if (hasHydrated) {
+                void syncOrders()
+            }
+        }, [hasHydrated]),
+    )
 
     const refetch = useCallback(async () => {
-        await runSync()
-    }, [runSync])
-
-    const clearError = useCallback(() => {
-        setError(null)
+        await syncOrders()
     }, [])
 
-    return { hasHydrated, isSyncing, error, refetch, clearError }
+    const clearError = useCallback(() => {
+        useOrdersSyncState.setState({ error: null })
+    }, [])
+
+    return {
+        hasHydrated,
+        isSyncing,
+        error,
+        lastSyncedAt,
+        refetch,
+        clearError,
+    }
 }

@@ -6,6 +6,11 @@ import ProductsListScreen from '@/modules/products/screens/products-list.screen'
 import PlannerScreen from '@/modules/planner/screens/planner.screen'
 import ProfileScreen from '@/modules/profile/screens/profile.screen'
 
+import { useEffect } from 'react'
+import { AppState } from 'react-native'
+import { useOrdersStore } from '@/modules/orders/store/orders.store'
+import { syncOrders } from '@/modules/orders/sync/syncOrders'
+
 export type RootTabParamList = {
     Planner: undefined
     Products: undefined
@@ -16,6 +21,22 @@ export type RootTabParamList = {
 const Tab = createBottomTabNavigator<RootTabParamList>()
 
 export default function RootNavigation() {
+    const hasHydrated = useOrdersStore(s => s.hasHydrated)
+
+    useEffect(() => {
+        if (!hasHydrated) return
+
+        void syncOrders()
+
+        const subscription = AppState.addEventListener('change', state => {
+            if (state === 'active') {
+                void syncOrders()
+            }
+        })
+
+        return () => subscription.remove()
+    }, [hasHydrated])
+
     return (
         <Tab.Navigator
             screenOptions={{ headerShown: false }}

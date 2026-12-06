@@ -81,6 +81,24 @@ async function uploadLocalOrderReferences<
     }
 }
 
+let cacheGeneration = 0
+
+function assertCacheGeneration(generation: number): void {
+    if (generation !== cacheGeneration) {
+        throw new Error('Сессия пользователя изменилась')
+    }
+}
+
+function upsertOrder(orders: Order[], item: Order): Order[] {
+    const exists = orders.some(order => order.id === item.id)
+
+    if (!exists) {
+        return [item, ...orders]
+    }
+
+    return orders.map(order => (order.id === item.id ? item : order))
+}
+
 export const useOrdersStore = create<OrdersStore>()(
     persist(
         (set, get) => ({
@@ -95,13 +113,17 @@ export const useOrdersStore = create<OrdersStore>()(
             },
 
             addOrder: async payload => {
-                const payloadWithUploadedReferences =
-                    await uploadLocalOrderReferences(payload)
+                const generation = cacheGeneration
+                const prepared = await uploadLocalOrderReferences(payload)
 
-                const created = await createOrder(payloadWithUploadedReferences)
+                assertCacheGeneration(generation)
+
+                const created = await createOrder(prepared)
+
+                assertCacheGeneration(generation)
 
                 set(state => ({
-                    orders: [created, ...state.orders],
+                    orders: upsertOrder(state.orders, created),
                 }))
 
                 reschedule(get().orders)
@@ -110,37 +132,45 @@ export const useOrdersStore = create<OrdersStore>()(
             },
 
             updateOrder: async (id, payload) => {
-                const payloadWithUploadedReferences =
-                    await uploadLocalOrderReferences(payload)
+                const generation = cacheGeneration
+                const prepared = await uploadLocalOrderReferences(payload)
 
-                const updated = await updateOrderApi(id, payloadWithUploadedReferences)
+                assertCacheGeneration(generation)
+
+                const updated = await updateOrderApi(id, prepared)
+
+                assertCacheGeneration(generation)
 
                 set(state => ({
-                    orders: state.orders.map(order =>
-                        order.id === id ? updated : order,
-                    ),
+                    orders: upsertOrder(state.orders, updated),
                 }))
 
                 reschedule(get().orders)
             },
 
             patchOrder: async (id, patch) => {
-                const patchWithUploadedReferences =
-                    await uploadLocalOrderReferences(patch)
+                const generation = cacheGeneration
+                const prepared = await uploadLocalOrderReferences(patch)
 
-                const updated = await patchOrderApi(id, patchWithUploadedReferences)
+                assertCacheGeneration(generation)
+
+                const updated = await patchOrderApi(id, prepared)
+
+                assertCacheGeneration(generation)
 
                 set(state => ({
-                    orders: state.orders.map(order =>
-                        order.id === id ? updated : order,
-                    ),
+                    orders: upsertOrder(state.orders, updated),
                 }))
 
                 reschedule(get().orders)
             },
 
             removeOrder: async id => {
+                const generation = cacheGeneration
+
                 await deleteOrderApi(id)
+
+                assertCacheGeneration(generation)
 
                 set(state => ({
                     orders: state.orders.filter(order => order.id !== id),
@@ -152,6 +182,7 @@ export const useOrdersStore = create<OrdersStore>()(
             getById: id => get().orders.find(order => order.id === id),
 
             clear: () => {
+                cacheGeneration += 1
                 set({ orders: [] })
                 reschedule([])
             },

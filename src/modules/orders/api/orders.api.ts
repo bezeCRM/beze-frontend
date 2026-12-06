@@ -337,7 +337,36 @@ function mapOrderFromApi(dto: OrderApiDto): Order {
 }
 
 export async function getOrders(): Promise<Order[]> {
-    const { data } = await http.get<OrderApiDto[]>('/orders')
+    const { data, headers } = await http.get<OrderApiDto[]>('/orders', {
+        timeout: 30000,
+    })
+
+    const totalHeader = String(headers['x-orders-total'] ?? '')
+    const complete = String(headers['x-orders-complete'] ?? '') === 'true'
+    const total = Number(totalHeader)
+
+    if (!/^\d+$/.test(totalHeader) || !Number.isSafeInteger(total)) {
+        throw new Error('Сервер не подтвердил количество заказов')
+    }
+
+    if (!Array.isArray(data)) {
+        throw new Error('Сервер вернул некорректный список заказов')
+    }
+
+    if (!complete || data.length !== total) {
+        throw new Error('Получен неполный список заказов')
+    }
+
+    if (data.some(item => !item || typeof item.id !== 'string' || !item.id)) {
+        throw new Error('Получены некорректные данные заказов')
+    }
+
+    const uniqueIds = new Set(data.map(item => item.id))
+
+    if (uniqueIds.size !== total) {
+        throw new Error('Обнаружены дублирующиеся заказы')
+    }
+
     return data.map(mapOrderFromApi)
 }
 
