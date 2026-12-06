@@ -46,13 +46,15 @@ export function usePlannerScreen() {
         cleanupArchive(today)
     }, [cleanupArchive, today])
 
+    const monthStart = `${selectedDate.slice(0, 7)}-01`
     useEffect(() => {
-        const monthStart = `${selectedDate.slice(0, 7)}-01`
         const from = addMonthsToDateKey(monthStart, -6)
         const to = monthEndKey(addMonthsToDateKey(monthStart, 6))
 
-        void fetchTasksInRange({ from, to })
-    }, [fetchTasksInRange, selectedDate])
+        void fetchTasksInRange({ from, to }).catch(error => {
+            console.warn('[PLANNER SYNC ERROR]', error)
+        })
+    }, [fetchTasksInRange, monthStart])
 
     const marks = useMemo(() => uniqueDateSets(items as any, today), [items, today])
 

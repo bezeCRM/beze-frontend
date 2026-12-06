@@ -1,201 +1,154 @@
-import Constants from 'expo-constants'
 import { Platform } from 'react-native'
-
 import type { Order } from '@/shared/types/types'
 import type { NotificationSettings } from '@/modules/notifications/store/notification-settings.store'
-import { cutOrderId } from '@/shared/utils/utils'
+import { setNotificationMessage } from '@/modules/notifications/store/notification-runtime.store'
+import { setupNotifications } from './setup-notifications'
+import { buildReminderPlan, type Reminder } from './reminder-plan'
 
-type EveningGroup = {
-    triggerAt: Date
-    count: number
-    firstOrder: Order
-    firstPickupTime: number
-}
-
-let scheduleQueue: Promise<void> = Promise.resolve()
+let queue: Promise<void> = Promise.resolve()
 let latestRequestId = 0
-
-function buildPickupDate(date: string, time: string): Date {
-    const [year, month, day] = date.split('-').map(Number)
-    const [hours, minutes] = time.split(':').map(Number)
-
-    return new Date(year, month - 1, day, hours, minutes, 0, 0)
-}
-
-function orderTitle(order: Order): string {
-    return order.name?.trim() ? order.name : `#${cutOrderId(order.id)}`
-}
+let permissionWasAllowed = false
+const prefixes = ['evening_', 'cooking_', 'pickup_']
+const managed = (id: string) => prefixes.some(prefix => id.startsWith(prefix))
+const signature = (r: Reminder) => JSON.stringify([r.at, r.title, r.body, r.data])
 
 async function applySchedule(
     orders: Order[],
     settings: NotificationSettings,
-): Promise<void> {
-    if (Platform.OS === 'android' && Constants.expoGoConfig != null) {
-        return
-    }
-
+    confirmed: boolean,
+    current: () => boolean,
+) {
+    if (Platform.OS !== 'android' && Platform.OS !== 'ios')
+        return 'Напоминания доступны в мобильной сборке'
     const Notifications = await import('expo-notifications')
-
     const scheduled = await Notifications.getAllScheduledNotificationsAsync()
-    const prefixes = ['evening_', 'cooking_', 'pickup_']
+    const disabled = [
+        settings.eveningReminder === 'disabled' ? 'evening_' : '',
+        settings.cookingReminder === 'disabled' ? 'cooking_' : '',
+        settings.pickupReminder === 'disabled' ? 'pickup_' : '',
+    ].filter(Boolean)
+    const allDisabled = disabled.length === 3
+    // cancel explicitly disabled types even when a fresh server snapshot is unavailable
+    for (const item of scheduled) {
+        if (!current()) return ''
+        if (disabled.some(prefix => item.identifier.startsWith(prefix))) {
+            await Notifications.cancelScheduledNotificationAsync(item.identifier)
+        }
+    }
+    if (allDisabled) return 'Все напоминания отключены'
+    if (confirmed && orders.length === 0) {
+        for (const item of scheduled.filter(
+            n =>
+                managed(n.identifier) &&
+                !disabled.some(prefix => n.identifier.startsWith(prefix)),
+        )) {
+            if (!current()) return ''
+            await Notifications.cancelScheduledNotificationAsync(item.identifier)
+        }
+        return 'Нет заказов для напоминаний'
+    }
+    if (!confirmed)
+        return 'Ожидаем подтверждения заказов сервером. Старые напоминания сохранены'
 
-    await Promise.all(
+    const permission = await setupNotifications()
+    if (!permission.allowed) {
+        permissionWasAllowed = false
+        return permission.message
+    }
+    if (!current()) return ''
+    const reRegister = Platform.OS === 'android' && !permissionWasAllowed
+    permissionWasAllowed = true
+
+    const plan = buildReminderPlan(orders, settings)
+    const otherCount = scheduled.filter(n => !managed(n.identifier)).length
+    const capacity = Platform.OS === 'ios' ? Math.max(0, 60 - otherCount) : plan.length
+    const selected = plan.slice(0, capacity)
+    const desired = new Map(selected.map(r => [r.id, r]))
+    const existing = new Map(
         scheduled
-            .filter(item => prefixes.some(prefix => item.identifier.startsWith(prefix)))
-            .map(item => Notifications.cancelScheduledNotificationAsync(item.identifier)),
+            .filter(
+                n =>
+                    managed(n.identifier) &&
+                    !disabled.some(prefix => n.identifier.startsWith(prefix)),
+            )
+            .map(n => [n.identifier, n]),
     )
+    const errors: string[] = []
 
-    const allDisabled =
-        settings.eveningReminder === 'disabled' &&
-        settings.cookingReminder === 'disabled' &&
-        settings.pickupReminder === 'disabled'
-
-    if (allDisabled) return
-
-    const now = Date.now()
-    const eveningGroups = new Map<number, EveningGroup>()
-
-    const uniqueOrders = [...new Map(orders.map(order => [order.id, order])).values()]
-
-    const activeOrders = uniqueOrders.filter(
-        order =>
-            order.status !== 'ready' &&
-            order.status !== 'canceled' &&
-            order.status !== 'delivered',
-    )
-
-    for (const order of activeOrders) {
-        const pickupAt = buildPickupDate(order.date, order.time)
-        const pickupTime = pickupAt.getTime()
-
-        if (!Number.isFinite(pickupTime)) continue
-
-        const title = orderTitle(order)
-
-        if (settings.eveningReminder !== 'disabled') {
-            const [hours, minutes] = settings.eveningReminder.split(':').map(Number)
-
-            const triggerAt = new Date(pickupAt)
-            triggerAt.setDate(triggerAt.getDate() - 1)
-            triggerAt.setHours(hours, minutes, 0, 0)
-
-            const key = triggerAt.getTime()
-
-            if (key > now) {
-                const group = eveningGroups.get(key)
-
-                if (group) {
-                    group.count += 1
-
-                    if (pickupTime < group.firstPickupTime) {
-                        group.firstOrder = order
-                        group.firstPickupTime = pickupTime
-                    }
-                } else {
-                    eveningGroups.set(key, {
-                        triggerAt,
-                        count: 1,
-                        firstOrder: order,
-                        firstPickupTime: pickupTime,
-                    })
-                }
-            }
-        }
-
-        if (settings.cookingReminder !== 'disabled') {
-            const hoursBefore = parseInt(settings.cookingReminder, 10)
-            const triggerAt = new Date(pickupTime - hoursBefore * 60 * 60 * 1000)
-
-            if (triggerAt.getTime() > now) {
-                await Notifications.scheduleNotificationAsync({
-                    identifier: `cooking_${order.id}`,
-                    content: {
-                        title: 'Пора начинать готовить',
-                        body: `Выдача заказа "${title}" в ${order.time} — осталось ${hoursBefore} ч`,
-                        data: { orderId: order.id, type: 'cooking' },
-                    },
-                    trigger: {
-                        type: Notifications.SchedulableTriggerInputTypes.DATE,
-                        date: triggerAt,
-                        channelId: 'orders',
-                    },
-                })
-            }
-        }
-
-        if (settings.pickupReminder !== 'disabled') {
-            const minutesBefore = settings.pickupReminder.endsWith('min')
-                ? parseInt(settings.pickupReminder, 10)
-                : parseInt(settings.pickupReminder, 10) * 60
-
-            const triggerAt = new Date(pickupTime - minutesBefore * 60 * 1000)
-
-            const label = minutesBefore === 30 ? '30 минут' : `${minutesBefore / 60} ч`
-
-            if (triggerAt.getTime() > now) {
-                await Notifications.scheduleNotificationAsync({
-                    identifier: `pickup_${order.id}`,
-                    content: {
-                        title: 'Скоро выдача заказа',
-                        body: `"${title}" нужно отдать через ${label}`,
-                        data: { orderId: order.id, type: 'pickup' },
-                    },
-                    trigger: {
-                        type: Notifications.SchedulableTriggerInputTypes.DATE,
-                        date: triggerAt,
-                        channelId: 'orders',
-                    },
-                })
-            }
-        }
+    // remove obsolete requests only; keep unchanged reminders in the system queue
+    for (const [id] of existing) {
+        if (!current()) return ''
+        if (!desired.has(id)) await Notifications.cancelScheduledNotificationAsync(id)
     }
-
-    for (const [key, group] of eveningGroups) {
-        const firstOrder = group.firstOrder
-        const title = orderTitle(firstOrder)
-
-        const body =
-            group.count === 1
-                ? `Завтра выдача заказа "${title}" в ${firstOrder.time}`
-                : `Завтра заказов: ${group.count}. Первая выдача: "${title}" в ${firstOrder.time}`
-
-        await Notifications.scheduleNotificationAsync({
-            identifier: `evening_${key}`,
-            content: {
-                title: 'Заказы на завтра',
-                body,
-                data: {
-                    orderId: firstOrder.id,
-                    type: 'evening',
-                    orderCount: group.count,
+    for (const reminder of selected) {
+        if (!current()) return ''
+        if (reminder.at <= Date.now()) continue
+        if (
+            !reRegister &&
+            existing.get(reminder.id)?.content.data?.bezeSignature === signature(reminder)
+        )
+            continue
+        try {
+            await Notifications.scheduleNotificationAsync({
+                identifier: reminder.id,
+                content: {
+                    title: reminder.title,
+                    body: reminder.body,
+                    sound: 'default',
+                    data: { ...reminder.data, bezeSignature: signature(reminder) },
                 },
-            },
-            trigger: {
-                type: Notifications.SchedulableTriggerInputTypes.DATE,
-                date: group.triggerAt,
-                channelId: 'orders',
-            },
-        })
+                trigger: {
+                    type: Notifications.SchedulableTriggerInputTypes.DATE,
+                    date: new Date(reminder.at),
+                    channelId: 'orders',
+                },
+            })
+        } catch (error) {
+            errors.push(String(error))
+            console.error('[notifications] schedule failed', reminder.id, error)
+        }
     }
+    const pending = await Notifications.getAllScheduledNotificationsAsync()
+    const pendingById = new Map(pending.map(n => [n.identifier, n]))
+    const future = selected.filter(r => r.at > Date.now())
+    const count = future.filter(
+        r => pendingById.get(r.id)?.content.data?.bezeSignature === signature(r),
+    ).length
+    const deferred = Math.max(0, plan.length - selected.length)
+    if (errors.length || count !== future.length) {
+        permissionWasAllowed = false
+        return `Ошибка назначения: ${count} из ${future.length}. ${errors[0] ?? 'Не все напоминания найдены в системе'}`
+    }
+    const next = future[0]
+        ? `; ближайшее: ${new Date(future[0].at).toLocaleString('ru-RU')}`
+        : ''
+    const tail = deferred
+        ? `; ${deferred} дальних напоминаний отложено до освобождения очереди; откройте приложение позже`
+        : ''
+    return `${permission.message}. Назначено: ${count}${next}${tail}`
 }
 
 export function rescheduleOrderNotifications(
     orders: Order[],
     settings: NotificationSettings,
+    confirmed = true,
 ): Promise<void> {
-    const requestId = ++latestRequestId
-    const ordersSnapshot = [...orders]
-    const settingsSnapshot = { ...settings }
-
-    const task = scheduleQueue
+    const id = ++latestRequestId
+    const snapshot = [...orders]
+    const options = { ...settings }
+    const current = () => id === latestRequestId
+    queue = queue
         .catch(() => undefined)
         .then(async () => {
-            if (requestId !== latestRequestId) return
-
-            await applySchedule(ordersSnapshot, settingsSnapshot)
+            if (!current()) return
+            try {
+                const message = await applySchedule(snapshot, options, confirmed, current)
+                if (current()) setNotificationMessage(message)
+            } catch (error) {
+                if (current())
+                    setNotificationMessage(`Ошибка уведомлений: ${String(error)}`)
+                console.error('[notifications] reschedule failed', error)
+            }
         })
-
-    scheduleQueue = task
-
-    return task
+    return queue
 }

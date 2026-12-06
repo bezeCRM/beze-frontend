@@ -18,5 +18,5 @@ export const ENV = {
     //         ? `http://${devHost}:8000/api/v1`
     //         : 'http://127.0.0.1:8000/api/v1',
 
-    requestTimeoutMs: 6000,
+    requestTimeoutMs: 15000,
 }

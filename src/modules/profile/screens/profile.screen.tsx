@@ -83,10 +83,6 @@ export default function ProfileScreen() {
         }
     }, [hasHydrated, fetchSettings, show])
 
-    useEffect(() => {
-        void refreshSettings()
-    }, [refreshSettings])
-
     useFocusEffect(
         useCallback(() => {
             void refreshSettings()

@@ -17,16 +17,14 @@ import { useTheme } from '@/shared/theme/useTheme'
 
 type Mode = 'date' | 'time'
 type Variant = 'default' | 'ghost'
-
 type Props = {
     mode: Mode
-    value?: string | null // date: yyyy-mm-dd, time: hh:mm
+    value?: string | null
     placeholder: string
     onChange: (next: string) => void
     minDate?: Date
     maxDate?: Date
     width?: DimensionValue
-
     displayValue?: string
     variant?: Variant
     containerStyle?: ViewStyle
@@ -53,9 +51,7 @@ function parseValue(mode: Mode, value?: string | null) {
     if (mode === 'date') {
         const [y, m, dd] = value.split('-').map(Number)
         const d = new Date(now)
-        d.setFullYear(y)
-        d.setMonth((m || 1) - 1)
-        d.setDate(dd || 1)
+        d.setFullYear(y, (m || 1) - 1, dd || 1)
         d.setHours(12, 0, 0, 0)
         return d
     }
@@ -83,7 +79,6 @@ export default function NativeDateTimeField({
     minDate,
     maxDate,
     width,
-
     displayValue,
     variant = 'default',
     containerStyle,
@@ -91,43 +86,35 @@ export default function NativeDateTimeField({
     textStyle,
 }: Props) {
     const styles = useStyles()
-    const colors = useTheme().theme.colors
-
+    const { theme } = useTheme()
+    const colors = theme.colors
     const { width: screenW } = useWindowDimensions()
-
     const [visible, setVisible] = useState(false)
     const [temp, setTemp] = useState<Date>(() => parseValue(mode, value))
-
     const pickerValue = useMemo(() => parseValue(mode, value), [mode, value])
 
     const open = () => {
         setTemp(pickerValue)
         setVisible(true)
     }
-
     const close = () => setVisible(false)
-
     const commit = (d: Date) => {
         if (mode === 'date') onChange(toDateValue(d))
         else onChange(toTimeValue(d))
     }
-
     const shownText = displayValue ?? (value ? formatDisplay(mode, value) : placeholder)
     const isPlaceholder = !displayValue && !value
-
     const fieldCombinedStyle = [
         styles.field,
         variant === 'ghost' && styles.fieldGhost,
         fieldStyle,
     ]
-
     const textCombinedStyle = [
         styles.value,
         variant === 'ghost' && styles.valueGhost,
         textStyle,
         isPlaceholder && { color: colors.textMuted },
     ]
-
     const wrapCombinedStyle = [
         styles.wrap,
         containerStyle,
@@ -142,7 +129,6 @@ export default function NativeDateTimeField({
                         {shownText}
                     </Text>
                 </Pressable>
-
                 {visible && (
                     <DateTimePicker
                         value={pickerValue}
@@ -154,9 +140,7 @@ export default function NativeDateTimeField({
                             setVisible(false)
                             commit(selected)
                         }}
-                        onDismiss={() => {
-                            setVisible(false)
-                        }}
+                        onDismiss={() => setVisible(false)}
                     />
                 )}
             </View>
@@ -168,7 +152,6 @@ export default function NativeDateTimeField({
             <Pressable style={fieldCombinedStyle} onPress={open}>
                 <Text style={textCombinedStyle}>{shownText}</Text>
             </Pressable>
-
             <Modal
                 visible={visible}
                 transparent
@@ -177,13 +160,11 @@ export default function NativeDateTimeField({
             >
                 <View style={styles.modalRoot}>
                     <Pressable style={styles.backdrop} onPress={close} />
-
                     <View style={[styles.iosSheet, { width: screenW }]}>
                         <View style={styles.iosTop}>
                             <Pressable onPress={close} style={styles.iosBtn}>
                                 <Text style={styles.iosBtnText}>Отмена</Text>
                             </Pressable>
-
                             <Pressable
                                 onPress={() => {
                                     commit(temp)
@@ -194,12 +175,13 @@ export default function NativeDateTimeField({
                                 <Text style={styles.iosBtnText}>Готово</Text>
                             </Pressable>
                         </View>
-
                         <View style={styles.pickerWrap}>
                             <DateTimePicker
                                 value={temp}
                                 mode={mode}
                                 display="spinner"
+                                themeVariant={theme.scheme}
+                                textColor={colors.text}
                                 minimumDate={minDate}
                                 maximumDate={maxDate}
                                 onValueChange={(_, selected) => {
@@ -216,20 +198,12 @@ export default function NativeDateTimeField({
 
 const useStyles = createThemedStyles(theme =>
     StyleSheet.create({
-        modalRoot: {
-            ...StyleSheet.absoluteFill,
-            justifyContent: 'flex-end',
-        },
-
-        wrap: {
-            alignSelf: 'stretch',
-            flexGrow: 1,
-        },
+        modalRoot: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end' },
+        wrap: { alignSelf: 'stretch', flexGrow: 1 },
         field: {
             alignSelf: 'stretch',
             flexGrow: 1,
             width: '100%',
-
             backgroundColor: theme.colors.surface,
             borderColor: theme.colors.border,
             borderWidth: 1,
@@ -245,23 +219,13 @@ const useStyles = createThemedStyles(theme =>
             paddingHorizontal: 0,
             height: 50,
             justifyContent: 'center',
-
             alignSelf: 'stretch',
             flexGrow: 1,
             width: '100%',
         },
-        value: {
-            fontFamily: 'Epilogue-Regular',
-            fontSize: 16,
-            color: theme.colors.text,
-        },
-        valueGhost: {
-            fontSize: 14,
-        },
-        backdrop: {
-            ...StyleSheet.absoluteFill,
-            backgroundColor: 'rgba(0,0,0,0.35)',
-        },
+        value: { fontFamily: 'Epilogue-Regular', fontSize: 16, color: theme.colors.text },
+        valueGhost: { fontSize: 14 },
+        backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)' },
         iosSheet: {
             alignSelf: 'center',
             backgroundColor: theme.colors.background,
@@ -275,10 +239,7 @@ const useStyles = createThemedStyles(theme =>
             paddingHorizontal: 16,
             paddingVertical: 12,
         },
-        iosBtn: {
-            paddingVertical: 6,
-            paddingHorizontal: 10,
-        },
+        iosBtn: { paddingVertical: 6, paddingHorizontal: 10 },
         iosBtnText: {
             color: theme.colors.info,
             fontFamily: 'Epilogue-Semibold',
@@ -289,8 +250,6 @@ const useStyles = createThemedStyles(theme =>
             alignSelf: 'stretch',
             backgroundColor: theme.colors.background,
         },
-        pickerWrap: {
-            alignItems: 'center',
-        },
+        pickerWrap: { alignItems: 'center' },
     }),
 )
